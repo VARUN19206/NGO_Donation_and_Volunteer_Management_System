@@ -15,7 +15,7 @@
     </div>
 
     <div class="user-chip">
-      <span class="avatar">{{ user.full_name[:1]|upper }}</span>
+      <span class="avatar">{% if user.photo_filename %}<img src="{{ url_for('updates.photo', name=user.photo_filename) }}" alt="">{% else %}{{ user.full_name[:1]|upper }}{% endif %}</span>
       <div>
         <strong>{{ user.full_name }}</strong>
         <span>{{ role_labels[user.role] }}</span>

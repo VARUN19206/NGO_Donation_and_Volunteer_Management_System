@@ -1,0 +1,56 @@
+{% extends "app_base.html" %}
+{% from "_macros.html" import icon %}
+
+{% block title %}Available Tasks | {{ brand_name }}{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Available Tasks</h1>
+    <p>Tasks near your city come first. Press Interested to take a task and get an email with the place, the date and whom to contact.</p>
+  </div>
+  <div class="head-actions">
+    {% if user.city %}
+      <a class="btn {{ 'btn-secondary' if only_near else 'btn-primary' }} btn-sm" href="{{ url_for('tasks.available') }}">All ({{ total }})</a>
+      <a class="btn {{ 'btn-primary' if only_near else 'btn-secondary' }} btn-sm" href="{{ url_for('tasks.available', near=1) }}">{{ icon('pin', 14) }} Near {{ user.city }}</a>
+    {% endif %}
+  </div>
+</header>
+
+{% if not user.city %}
+  <div class="notice-box">{{ icon('info', 16) }} Add your city in <a href="{{ url_for('account.profile') }}">My Profile</a> to see which tasks are near you.</div>
+{% endif %}
+
+{% if tasks %}
+{% if user.city and not only_near %}
+  <h2 class="avail-heading">{{ icon('pin', 16) }} Near {{ user.city }} <span>{{ near_count }}</span></h2>
+  {% if near_count == 0 %}<p class="muted">No open task mentions {{ user.city }} right now.</p>{% endif %}
+{% endif %}
+<div class="avail-grid">
+  {% for t in tasks %}
+  {% if user.city and not only_near and not t.near and (loop.first or tasks[loop.index0 - 1].near) %}
+</div>
+<h2 class="avail-heading">Other places <span>{{ tasks|length - near_count }}</span></h2>
+<div class="avail-grid">
+  {% endif %}
+  <article class="task-card avail-card">
+    <h3>{{ t.title }}{% if t.near %} <span class="near-tag">Near you</span>{% endif %}</h3>
+    <a class="task-camp" href="{{ url_for('campaigns.detail', campaign_id=t.campaign_id) }}">{{ t.campaign_title }}</a>
+    <p>{{ t.description }}</p>
+    <ul class="task-details">
+      <li>{{ icon('pin', 14) }} <span>{{ t.place or 'Place not given' }}</span></li>
+      <li>{{ icon('user', 14) }} <span>{{ t.contact_name or 'Contact not given' }}{% if t.contact_phone %} &middot; {{ t.contact_phone }}{% endif %}</span></li>
+      <li>{{ icon('calendar', 14) }} <span>{% if t.due_date %}Due {{ t.due_date.strftime('%d %b %Y') }}{% else %}No due date{% endif %}</span></li>
+    </ul>
+    <form method="post" class="task-actions">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary btn-sm" formaction="{{ url_for('tasks.claim', task_id=t.task_id) }}">Interested</button>
+      <button class="btn btn-secondary btn-sm" formaction="{{ url_for('tasks.decline', task_id=t.task_id) }}">Not interested</button>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+  <div class="empty">{% if only_near %}No open tasks in {{ user.city }} right now. <a href="{{ url_for('tasks.available') }}">See all open tasks</a>.{% else %}No open tasks right now. Please check again later.{% endif %}</div>
+{% endif %}
+{% endblock %}

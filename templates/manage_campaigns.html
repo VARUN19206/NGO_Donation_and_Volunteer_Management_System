@@ -7,9 +7,9 @@
 <header class="page-head">
   <div>
     <h1>Manage Campaigns</h1>
-    <p>{{ 'All campaigns' if user.role == 'platform_admin' else 'Campaigns you created' }}</p>
+    <p>{{ 'All campaigns. You can view them and close a campaign by giving a reason.' if user.role == 'platform_admin' else 'Campaigns you created. Changes to an approved campaign go live after the platform admin approves them.' }}</p>
   </div>
-  <a class="btn btn-primary btn-sm" href="{{ url_for('campaigns.create') }}">{{ icon('plus', 16) }} New Campaign</a>
+  {% if user.role == 'campaign_admin' %}<a class="btn btn-primary btn-sm" href="{{ url_for('campaigns.create') }}">{{ icon('plus', 16) }} New Campaign</a>{% endif %}
 </header>
 
 <section class="card table-card">
@@ -18,7 +18,7 @@
     <table class="table">
       <thead>
         <tr>
-          <th>Campaign</th><th>Category</th><th>Goal</th><th>Status</th>
+          <th>Campaign</th><th>Category</th><th>Goal</th><th>Status</th><th>Approval</th>
           {% if user.role == 'platform_admin' %}<th>Created by</th>{% endif %}
           <th class="right">Actions</th>
         </tr>
@@ -29,18 +29,34 @@
           <td><a href="{{ url_for('campaigns.detail', campaign_id=c.campaign_id) }}">{{ c.title }}</a></td>
           <td>{{ categories[c.category].label }}</td>
           <td>{{ c.goal_amount|inr }}</td>
-          <td><span class="badge badge-{{ c.status }}">{{ 'Active' if c.status == 'active' else 'Closed' }}</span></td>
+          <td><span class="badge badge-{{ c.status }}">{{ 'Active' if c.status == 'active' else 'Closed' }}</span>
+            {% if c.status == 'closed' and c.closed_reason %}<div class="small muted">Closed by platform admin. Reason: {{ c.closed_reason }}</div>{% endif %}</td>
+          <td>{% if c.approval_status == 'approved' %}<span class="badge badge-active">Approved</span>
+            {% elif c.approval_status == 'pending' %}<span class="badge badge-test">Waiting for approval</span>
+            {% else %}<span class="badge badge-rejected">Rejected</span>{% if c.review_note %}<div class="small muted">Reason: {{ c.review_note }}</div>{% endif %}{% endif %}
+            {% if c.pending_edit %}<div><span class="badge badge-test">Edit waiting for approval</span></div>
+            {% elif c.approval_status == 'approved' and c.review_note %}<div class="small muted">Your last edit was not approved. Reason: {{ c.review_note }}</div>{% endif %}</td>
           {% if user.role == 'platform_admin' %}<td>{{ c.organiser }}</td>{% endif %}
-          <td class="right"><a class="btn btn-green btn-sm" href="{{ url_for('updates.create', campaign_id=c.campaign_id) }}">{{ icon('plus', 14) }} Post update</a>
-            <a class="btn btn-secondary btn-sm" href="{{ url_for('campaigns.edit', campaign_id=c.campaign_id) }}">{{ icon('edit', 14) }} Edit</a></td>
+          <td class="right">
+            {% if user.role == 'campaign_admin' %}
+            <a class="btn btn-green btn-sm" href="{{ url_for('updates.create', campaign_id=c.campaign_id) }}">{{ icon('plus', 14) }} Post update</a>
+            <a class="btn btn-secondary btn-sm" href="{{ url_for('campaigns.edit', campaign_id=c.campaign_id) }}">{{ icon('edit', 14) }} Edit</a>
+            {% elif c.status == 'active' %}
+            <form method="post" action="{{ url_for('admin.close_campaign', campaign_id=c.campaign_id) }}" class="close-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input class="control" type="text" name="reason" maxlength="255" placeholder="Reason for closing" required aria-label="Reason for closing {{ c.title }}">
+              <button class="btn btn-secondary btn-sm" type="submit" onclick="return confirm('Close this campaign? Donations stop and the campaign admin will see your reason.')">Close</button>
+            </form>
+            {% else %}<span class="muted small">Closed</span>{% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-    <div class="empty">You have not created any campaigns yet.
-      <a href="{{ url_for('campaigns.create') }}">Create your first campaign</a>.</div>
+    <div class="empty">{% if user.role == 'campaign_admin' %}You have not created any campaigns yet.
+      <a href="{{ url_for('campaigns.create') }}">Create your first campaign</a>.{% else %}No campaigns yet.{% endif %}</div>
   {% endif %}
 </section>
 {% endblock %}

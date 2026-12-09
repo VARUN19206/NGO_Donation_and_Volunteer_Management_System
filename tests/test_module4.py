@@ -71,7 +71,11 @@ class Base(unittest.TestCase):
         sql(f"DELETE FROM email_log WHERE update_id IN (SELECT update_id FROM campaign_updates WHERE campaign_id IN {cid})", (TITLE,))
         sql(f"DELETE FROM update_images WHERE update_id IN (SELECT update_id FROM campaign_updates WHERE campaign_id IN {cid})", (TITLE,))
         sql(f"DELETE FROM campaign_updates WHERE campaign_id IN {cid}", (TITLE,))
+        sql(f"DELETE FROM email_log WHERE task_id IN (SELECT task_id FROM tasks WHERE campaign_id IN {cid})", (TITLE,))
         sql(f"DELETE FROM tasks WHERE campaign_id IN {cid}", (TITLE,))
+        who = "(SELECT user_id FROM (SELECT user_id FROM users WHERE email IN (%s,%s,%s)) x)"
+        sql(f"DELETE FROM email_log WHERE user_id IN {who}", (OTHER_ADMIN, VOL2, DONOR2))
+        sql(f"DELETE FROM password_resets WHERE user_id IN {who}", (OTHER_ADMIN, VOL2, DONOR2))
         sql(f"DELETE FROM donations WHERE campaign_id IN {cid}", (TITLE,))
         sql("DELETE FROM campaigns WHERE title=%s", (TITLE,))
         sql("DELETE FROM users WHERE email IN (%s,%s,%s)", (OTHER_ADMIN, VOL2, DONOR2))
@@ -120,7 +124,7 @@ class Base(unittest.TestCase):
 class TaskTests(Base):
     def new_task(self, **over):
         data = {"title": "Pack food", "description": "Pack and hand out food packets.", "campaign_id": str(self.cid),
-                "assigned_to": str(self.vol), "due_date": "", "csrf_token": self.token("/manage/tasks/new")}
+                "assigned_to": str(self.vol), "due_date": "", "location": "Gandhi Bazaar, Shivamogga", "csrf_token": self.token("/manage/tasks/new")}
         data.update(over)
         return self.client.post("/manage/tasks/new", data=data)
 
@@ -164,29 +168,35 @@ class TaskTests(Base):
         self.assertEqual(r.status_code, 302)
         self.assertNotIn("Pack food", self.client.get("/manage/tasks").get_data(as_text=True))
 
-    def test_platform_admin_can_edit(self):
+    def test_platform_admin_can_only_view_tasks(self):
         self.as_admin()
         self.new_task()
         tid = self.task_id()
         self.as_admin("platform.admin@example.com")
-        self.assertEqual(self.client.get(f"/manage/tasks/{tid}/edit").status_code, 200)
+        self.assertEqual(self.client.get(f"/manage/tasks/{tid}/edit").status_code, 302)
+        self.assertEqual(self.client.get("/manage/tasks/new").status_code, 302)
+        page = self.client.get("/manage/tasks").get_data(as_text=True)
+        self.assertEqual(self.client.get("/manage/tasks").status_code, 200)
+        self.assertNotIn("New Task", page)
+        self.assertNotIn(f"/manage/tasks/{tid}/edit", page)
 
-    def test_volunteer_updates_own_status_only(self):
+    def test_volunteer_works_on_own_task_only(self):
         self.as_admin()
         self.new_task()
         tid = self.task_id()
         self.as_volunteer()
-        r = self.client.post(f"/volunteer/tasks/{tid}/status",
-                             data={"status": "in_progress", "csrf_token": self.token("/volunteer/tasks")})
+        tok = lambda: self.token("/volunteer/tasks")
+        # cannot start before saying Interested
+        self.client.post(f"/volunteer/tasks/{tid}/start", data={"csrf_token": tok()})
+        self.assertEqual(sql("SELECT status FROM tasks WHERE task_id=%s", (tid,))[0]["status"], "pending")
+        self.client.post(f"/volunteer/tasks/{tid}/interested", data={"csrf_token": tok()})
+        r = self.client.post(f"/volunteer/tasks/{tid}/start", data={"csrf_token": tok()})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(sql("SELECT status FROM tasks WHERE task_id=%s", (tid,))[0]["status"], "in_progress")
-        self.client.post(f"/volunteer/tasks/{tid}/status",
-                         data={"status": "bogus", "csrf_token": self.token("/volunteer/tasks")})
-        self.assertEqual(sql("SELECT status FROM tasks WHERE task_id=%s", (tid,))[0]["status"], "in_progress")
         self.as_volunteer(VOL2)
-        r = self.client.post(f"/volunteer/tasks/{tid}/status",
-                             data={"status": "completed", "csrf_token": self.token("/volunteer/tasks")})
-        self.assertEqual(r.status_code, 404)
+        for action in ("interested", "start", "complete"):
+            r = self.client.post(f"/volunteer/tasks/{tid}/{action}", data={"csrf_token": self.token("/volunteer/tasks")})
+            self.assertEqual(r.status_code, 404, action)
         self.assertEqual(sql("SELECT status FROM tasks WHERE task_id=%s", (tid,))[0]["status"], "in_progress")
 
     def test_role_gates(self):

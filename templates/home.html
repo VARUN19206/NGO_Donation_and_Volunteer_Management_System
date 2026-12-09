@@ -7,10 +7,11 @@
 <section class="hero">
   <div class="container hero-grid">
     <div class="hero-text">
-      <h1>Together We<br>Create a Better Tomorrow</h1>
+      <span class="hero-kicker">{{ icon('heart', 14) }} Donate &middot; Volunteer &middot; Track every rupee</span>
+      <h1>Together We Create a <em>Better Tomorrow</em></h1>
       <p>Join hands with us to support underprivileged communities through education, healthcare and stable development.</p>
       <div class="hero-actions">
-        <a class="btn btn-green btn-lg" href="{{ url_for('campaigns.listing') }}">View Campaigns</a>
+        <a class="btn btn-green btn-lg" href="#ongoing">View Campaigns</a>
         {% if nav_user %}
           <a class="btn btn-outline btn-lg" href="{{ url_for('auth.dashboard_redirect') }}">Go to Dashboard</a>
         {% else %}
@@ -41,9 +42,12 @@
 </section>
 
 <section class="section" id="ongoing">
-  <div class="section-head">
-    <h2>Our Ongoing Campaigns</h2>
-    <a href="{{ url_for('campaigns.listing') }}">View All {{ icon('arrow', 16) }}</a>
+  <div class="section-head home-head">
+    <div>
+      <h2>Our Ongoing Campaigns</h2>
+      <p>Pick a cause and donate in a few clicks. Every campaign is approved by the platform admin.</p>
+    </div>
+    <span class="count-chip">{{ featured|length }} campaign{{ '' if featured|length == 1 else 's' }}</span>
   </div>
   {% if featured %}
     <div class="camp-grid">

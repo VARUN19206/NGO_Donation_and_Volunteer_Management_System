@@ -29,6 +29,9 @@ class AuthTests(unittest.TestCase):
         with conn.cursor() as cur:
             cur.execute("DELETE FROM donations WHERE donor_id IN (SELECT user_id FROM "
                         "(SELECT user_id FROM users WHERE email LIKE '%@t.example') x)")
+            for table in ("email_log", "password_resets"):
+                cur.execute(f"DELETE FROM {table} WHERE user_id IN (SELECT user_id FROM "
+                            "(SELECT user_id FROM users WHERE email LIKE '%@t.example') x)")
             cur.execute("DELETE FROM users WHERE email LIKE '%@t.example'")
         conn.close()
         self.client = create_app().test_client()

@@ -8,8 +8,10 @@
   <a class="back-link" href="{{ url_for('campaigns.listing') }}">{{ icon('back', 16) }} All campaigns</a>
 
   <article class="detail-card">
-    <div class="detail-banner cat-{{ c.category }}">
-      {{ icon(categories[c.category].icon, 64) }}
+    {% if c.approval_status == 'pending' %}<div class="status-banner pending">This campaign is waiting for the platform admin's approval. Only you and the platform admin can see it for now.</div>
+    {% elif c.approval_status == 'rejected' %}<div class="status-banner rejected">This campaign was not approved.{% if c.review_note %} Reason: {{ c.review_note }}.{% endif %} Edit it and save to send it for review again.</div>{% endif %}
+    <div class="detail-banner cat-{{ c.category }}{{ ' has-photo' if c.image_filename }}">
+      {% if c.image_filename %}<img src="{{ url_for('updates.photo', name=c.image_filename) }}" alt="{{ c.title }}">{% else %}{{ icon(categories[c.category].icon, 64) }}{% endif %}
     </div>
     <div class="detail-body">
       <div class="badges">
@@ -23,6 +25,14 @@
         <div><dt>Organised by</dt><dd>{{ c.organiser }}</dd></div>
         <div><dt>Started on</dt><dd>{{ c.created_at.strftime('%d %b %Y') }}</dd></div>
       </dl>
+
+      {% if c.location or c.contact_name %}
+      <div class="place-box">
+        <h2>Where this campaign runs</h2>
+        {% if c.location %}<p>{{ icon('pin', 16) }} <strong>{{ c.location }}</strong>{% if c.city %}, {{ c.city }}{% endif %}</p>{% endif %}
+        {% if c.contact_name %}<p>{{ icon('phone', 16) }} Contact: <strong>{{ c.contact_name }}</strong>{% if c.contact_phone %} &middot; <a href="tel:{{ c.contact_phone }}">{{ c.contact_phone }}</a>{% endif %}</p>{% endif %}
+      </div>
+      {% endif %}
 
       {% set pct = c.raised|percent(c.goal_amount) %}
       <div class="raise-box">

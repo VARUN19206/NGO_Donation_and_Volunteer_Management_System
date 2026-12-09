@@ -7,32 +7,37 @@
 <header class="page-head">
   <div>
     <h1>Manage Tasks</h1>
-    <p>{{ 'Tasks of all campaigns' if user.role == 'platform_admin' else 'Tasks of the campaigns you created' }}</p>
+    <p>{{ 'Tasks of all campaigns (view only)' if user.role == 'platform_admin' else 'Tasks of the campaigns you created' }}</p>
   </div>
-  <a class="btn btn-primary btn-sm" href="{{ url_for('tasks.create') }}">{{ icon('plus', 16) }} New Task</a>
+  {% if user.role == 'campaign_admin' %}<a class="btn btn-primary btn-sm" href="{{ url_for('tasks.create') }}">{{ icon('plus', 16) }} New Task</a>{% endif %}
 </header>
 
 <section class="card table-card">
   {% if tasks %}
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Task</th><th>Campaign</th><th>Volunteer</th><th>Due</th><th>Status</th><th class="right">Actions</th></tr></thead>
+      <thead><tr><th>Task</th><th>Campaign</th><th>Place</th><th>Volunteer</th><th>Due</th><th>Status</th><th class="right">Actions</th></tr></thead>
       <tbody>
         {% for t in tasks %}
         <tr>
           <td><strong>{{ t.title }}</strong></td>
           <td>{{ t.campaign_title }}</td>
-          <td>{{ t.volunteer_name }}</td>
+          <td>{{ t.task_location or '-' }}</td>
+          <td>{% if t.volunteer_name %}{{ t.volunteer_name }}
+            {% if t.status == 'pending' %}<br><small class="muted">{{ 'Waiting for answer' if t.interest == 'offered' else 'Interested' }}</small>{% endif %}
+            {% else %}<span class="badge">Open</span>{% endif %}</td>
           <td>{% if t.due_date %}<span class="{{ 'overdue-text' if t.due_date < today and t.status != 'completed' }}">{{ t.due_date.strftime('%d %b %Y') }}</span>{% else %}-{% endif %}</td>
           <td><span class="badge tstatus-{{ t.status }}">{{ statuses[t.status] }}</span></td>
-          <td class="right"><a class="btn btn-secondary btn-sm" href="{{ url_for('tasks.edit', task_id=t.task_id) }}">{{ icon('edit', 14) }} Edit</a></td>
+          <td class="right">
+            {% if t.proof_image %}<a class="btn btn-secondary btn-sm" href="{{ url_for('tasks.proof', task_id=t.task_id) }}" target="_blank" rel="noopener">View proof</a>{% endif %}
+            {% if user.role == 'campaign_admin' %}<a class="btn btn-secondary btn-sm" href="{{ url_for('tasks.edit', task_id=t.task_id) }}">{{ icon('edit', 14) }} Edit</a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-    <div class="empty">No tasks yet. <a href="{{ url_for('tasks.create') }}">Create the first task</a>.</div>
+    <div class="empty">No tasks yet.{% if user.role == 'campaign_admin' %} <a href="{{ url_for('tasks.create') }}">Create the first task</a>.{% endif %}</div>
   {% endif %}
 </section>
 {% endblock %}
