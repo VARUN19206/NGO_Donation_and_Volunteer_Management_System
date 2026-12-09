@@ -10,7 +10,7 @@
 
   <div class="donate-grid">
     <article class="card donate-summary">
-      <div class="mini-banner cat-{{ c.category }}">{{ icon(categories[c.category].icon, 40) }}</div>
+      <div class="mini-banner cat-{{ c.category }}{{ ' has-photo' if c.image_filename }}">{% if c.image_filename %}<img src="{{ url_for('updates.photo', name=c.image_filename) }}" alt="{{ c.title }}">{% else %}{{ icon(categories[c.category].icon, 40) }}{% endif %}</div>
       <div class="donate-summary-body">
         <span class="badge badge-cat">{{ categories[c.category].label }}</span>
         <h2>{{ c.title }}</h2>

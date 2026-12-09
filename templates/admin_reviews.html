@@ -1,0 +1,58 @@
+{% extends "app_base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Campaign Approvals | {{ brand_name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>Campaign Approvals</h1>
+  <p>Check each new campaign's details and registration number, and each edit a campaign admin makes to a live campaign. Approve only what looks genuine. A new campaign appears on the website after approval, and an edit replaces the old details after approval.</p></div>
+</header>
+<nav class="filter-tabs" aria-label="Filter by approval">
+  {% for key, label in (('pending', 'New campaigns'), ('edits', 'Edits'), ('approved', 'Approved'), ('rejected', 'Rejected')) %}
+  <a class="{{ 'on' if state == key }}" href="{{ url_for('admin.reviews', state=key) }}">{{ label }} ({{ counts.get(key, 0) }})</a>
+  {% endfor %}
+</nav>
+<div class="review-grid">
+  {% for c in rows %}
+  <article class="card review-card">
+    <div class="thumb">{% if c.image_filename %}<img src="{{ url_for('updates.photo', name=c.image_filename) }}" alt="">{% else %}{{ icon(categories[c.category].icon, 40) }}{% endif %}</div>
+    <div>
+      <h3><a href="{{ url_for('campaigns.detail', campaign_id=c.campaign_id) }}">{{ c.title }}</a></h3>
+      <span class="badge badge-{{ 'active' if c.approval_status == 'approved' and state != 'edits' else ('test' if c.approval_status == 'pending' or state == 'edits' else 'rejected') }}">{{ 'Edit waiting' if state == 'edits' else c.approval_status|capitalize }}</span>
+      <p>{{ c.description }}</p>
+      {% if state == 'edits' %}
+      <table class="table diff-table"><thead><tr><th>Field</th><th>Now</th><th>Proposed</th></tr></thead><tbody>
+        {% for label, old, new in c.changes %}<tr><td>{{ label }}</td><td>{{ old|truncate(140) or '-' }}</td><td><strong>{{ new|truncate(140) or '-' }}</strong></td></tr>
+        {% else %}<tr><td colspan="3" class="muted">No visible difference.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if c.proposal.image and c.proposal.image != 'remove' %}<p class="small muted">New photo:</p><img class="proof-thumb" src="{{ url_for('updates.photo', name=c.proposal.image) }}" alt="Proposed campaign photo">{% endif %}
+      {% endif %}
+      <ul class="review-facts">
+        <li><strong>Registration number:</strong> {{ c.registration_no or 'Not given' }}</li>
+        <li><strong>Created by:</strong> {{ c.organiser }} ({{ c.organiser_email }})</li>
+        <li><strong>Category / goal:</strong> {{ categories[c.category].label }} &middot; {{ c.goal_amount|inr }}</li>
+        <li><strong>Place:</strong> {{ c.location or '-' }}{% if c.city %}, {{ c.city }}{% endif %}</li>
+        <li><strong>Contact:</strong> {{ c.contact_name or '-' }} {% if c.contact_phone %}&middot; {{ c.contact_phone }}{% endif %}</li>
+        {% if c.review_note %}<li><strong>Rejection reason:</strong> {{ c.review_note }}</li>{% endif %}
+      </ul>
+      <div class="review-actions">
+        {% if c.approval_status != 'approved' or state == 'edits' %}
+        <form method="post" action="{{ url_for('admin.approve', campaign_id=c.campaign_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="state" value="{{ state }}">
+          <button class="btn btn-green btn-sm" type="submit">{{ icon('check', 14) }} {{ 'Approve edit' if state == 'edits' else 'Approve' }}</button>
+        </form>
+        {% endif %}
+        {% if c.approval_status != 'rejected' or state == 'edits' %}
+        <form method="post" action="{{ url_for('admin.reject', campaign_id=c.campaign_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="state" value="{{ state }}">
+          <input class="control" type="text" name="reason" maxlength="255" placeholder="Reason for rejecting" required>
+          <button class="btn btn-secondary btn-sm" type="submit">{{ 'Reject edit' if state == 'edits' else 'Reject' }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+  {% else %}
+  <div class="empty">{{ 'No campaign edits are waiting.' if state == 'edits' else 'No ' ~ state ~ ' campaigns.' }}</div>
+  {% endfor %}
+</div>
+{% endblock %}

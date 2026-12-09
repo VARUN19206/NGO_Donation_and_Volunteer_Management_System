@@ -88,6 +88,8 @@ def donate(user, campaign_id):
     campaign = get_campaign(campaign_id)
     if campaign is None:
         abort(404)
+    if campaign["approval_status"] != "approved":
+        abort(404)
     if campaign["status"] != "active":
         flash("This campaign is closed and is not accepting donations.", "error")
         return redirect(url_for("campaigns.detail", campaign_id=campaign_id))

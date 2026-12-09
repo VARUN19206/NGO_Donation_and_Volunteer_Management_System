@@ -58,3 +58,14 @@ class Sender:
         name = f"{datetime.now():%Y%m%d-%H%M%S-%f}-{safe}.eml"
         (config.OUTBOX_DIR / name).write_bytes(bytes(msg))
         return "saved"
+
+
+def send_one(to_addr, subject, text, html):
+    """Send a single email. Returns (status, error): status is 'sent', 'saved' (outbox) or 'failed'.
+    Never raises, so a mail problem cannot break the page that triggered it."""
+    try:
+        msg = build_message(to_addr, subject, text, html)
+        with Sender() as sender:
+            return sender.send(msg), None
+    except Exception as exc:
+        return "failed", str(exc)[:255]

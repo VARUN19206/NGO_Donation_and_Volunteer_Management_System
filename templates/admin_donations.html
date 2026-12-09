@@ -4,7 +4,10 @@
 {% block content %}
 <header class="page-head">
   <div><h1>Donation Records</h1><p>{{ 'All campaigns' if user.role == 'platform_admin' else 'Your campaigns' }} (simulated test transactions)</p></div>
-  <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.donations_csv') }}">{{ icon('receipt', 16) }} Download CSV</a>
+  <div class="head-actions">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('admin.donations_xlsx') }}">{{ icon('receipt', 16) }} Download Excel</a>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.donations_csv') }}">CSV</a>
+  </div>
 </header>
 <form method="get" class="filter-bar">
   <label for="campaign">Campaign</label>
@@ -18,6 +21,45 @@
   <div class="stat"><span class="stat-icon s-green">{{ icon('heart', 22) }}</span><div><strong>{{ total|inr }}</strong><span>Total (test)</span></div></div>
   <div class="stat"><span class="stat-icon s-amber">{{ icon('receipt', 22) }}</span><div><strong>{{ rows|length }}</strong><span>Donations</span></div></div>
 </section>
+{% if rows %}
+<section class="chart-grid" aria-label="Donation graphs">
+  <div class="card chart-card wide">
+    <h3>Donations per day <small>last 14 days &middot; {{ charts.daily_total|inr }}</small></h3>
+    <div class="bar-chart" role="img" aria-label="Bar graph of the amount donated each day in the last 14 days">
+      {% for d in charts.daily %}
+      <div class="bar-col" title="{{ d.label }}: {{ d.amount|inr }}">
+        <span class="bar-area">
+          {% if d.amount %}<span class="bar-val" style="bottom: {{ d.pct }}%">{{ d.amount|inr }}</span>{% endif %}
+          <span class="bar" style="height: {{ d.pct }}%"></span>
+        </span>
+        <span class="bar-label">{{ d.label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% if not selected %}
+  <div class="card chart-card">
+    <h3>Amount per campaign</h3>
+    <div class="hbars" role="img" aria-label="Bar graph of the amount raised by each campaign">
+      {% for c in charts.campaigns %}
+      <div class="hbar-row"><span class="hbar-name" title="{{ c.label }}">{{ c.label }}</span>
+        <span class="hbar-track"><span style="width: {{ c.pct }}%; background: {{ c.color }}"></span></span>
+        <strong>{{ c.amount|inr }}</strong></div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card chart-card">
+    <h3>Share by category</h3>
+    <div class="donut-wrap">
+      <div class="donut" style="background: conic-gradient({{ charts.donut }})" role="img" aria-label="Pie chart of donations by campaign category"></div>
+      <ul class="legend">
+        {% for c in charts.categories %}<li><i style="background: {{ c.color }}"></i>{{ c.label }} <strong>{{ c.share }}%</strong><span class="muted small"> {{ c.amount|inr }}</span></li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
 <section class="card table-card">
   {% if rows %}
   <div class="table-wrap"><table class="table">

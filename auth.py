@@ -30,7 +30,7 @@ ROLE_INFO = {
     "donor": "You can donate to active campaigns (simulated test transactions only) and see your donation history under My Donations.",
     "volunteer": "You can browse campaigns, see the tasks assigned to you under My Tasks and update their status.",
     "campaign_admin": "You can manage your campaigns, tasks and volunteers, and view the donation records and reports of your campaigns.",
-    "platform_admin": "You can manage all campaigns, tasks, donation records and reports, and activate or deactivate user accounts.",
+    "platform_admin": "You oversee the platform: approve or reject campaigns and their edits, close a campaign with a reason, view all tasks, see donation records with graphs, and manage user accounts. You cannot create or edit campaigns, updates or tasks.",
 }
 
 
@@ -44,7 +44,7 @@ def current_user():
     g._user = None
     if uid:
         g._user = db.query_one(
-            "SELECT user_id, full_name, email, role, created_at FROM users "
+            "SELECT user_id, full_name, email, role, phone, city, photo_filename, created_at FROM users "
             "WHERE user_id = %s AND is_active = 1", (uid,))
     return g._user
 
@@ -63,6 +63,8 @@ def nav_for(role):
         items.append({"key": "reports", "label": "Reports", "icon": "target",
                       "endpoint": "admin.reports"})
         if role == "platform_admin":
+            items.append({"key": "reviews", "label": "Campaign Approvals", "icon": "check",
+                          "endpoint": "admin.reviews"})
             items.append({"key": "users", "label": "Manage Users", "icon": "users",
                           "endpoint": "admin.users"})
     else:
@@ -74,8 +76,12 @@ def nav_for(role):
         items.append({"key": "tracker", "label": "Donation Tracker", "icon": "target",
                       "endpoint": "updates.tracker"})
     if role == "volunteer":
+        items.append({"key": "available", "label": "Available Tasks", "icon": "target",
+                      "endpoint": "tasks.available"})
         items.append({"key": "tasks", "label": "My Tasks", "icon": "tasks",
                       "endpoint": "tasks.mine"})
+    items.append({"key": "profile", "label": "My Profile", "icon": "user",
+                  "endpoint": "account.profile"})
     return items
 
 
@@ -112,6 +118,17 @@ def role_required(*roles, message="You do not have access to that page."):
     return decorator
 
 
+def password_problem(password, confirm):
+    """Return a message if the new password breaks the rules, else None."""
+    if len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        return "Password must be at least 8 characters and contain a letter and a number."
+    if len(password) > 128:
+        return "Password is too long (maximum 128 characters)."
+    if password != confirm:
+        return "Passwords do not match."
+    return None
+
+
 def validate_registration(form):
     """Return (cleaned_values, list_of_errors)."""
     name = " ".join(form.get("full_name", "").split())
@@ -125,12 +142,9 @@ def validate_registration(form):
         errors.append("Enter your full name (letters only, at least 2 characters).")
     if len(email) > 120 or not EMAIL_RE.match(email):
         errors.append("Enter a valid email address.")
-    if len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
-        errors.append("Password must be at least 8 characters and contain a letter and a number.")
-    elif len(password) > 128:
-        errors.append("Password is too long (maximum 128 characters).")
-    elif password != confirm:
-        errors.append("Passwords do not match.")
+    problem = password_problem(password, confirm)
+    if problem:
+        errors.append(problem)
     if role not in config.SELF_REGISTER_ROLES:
         errors.append("Choose Donor or Volunteer.")
     return {"full_name": name, "email": email, "password": password, "role": role}, errors

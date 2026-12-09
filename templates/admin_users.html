@@ -4,6 +4,7 @@
 {% block content %}
 <header class="page-head">
   <div><h1>Manage Users</h1><p>All registered accounts. Deactivated users cannot log in.</p></div>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('admin.new_campaign_admin') }}">{{ icon('plus', 16) }} Add Campaign Admin</a>
 </header>
 <nav class="filter-tabs" aria-label="Filter by role">
   <a class="{{ 'on' if not role }}" href="{{ url_for('admin.users') }}">All</a>

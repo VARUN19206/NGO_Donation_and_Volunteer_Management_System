@@ -1,51 +1,21 @@
 """Donation impact: campaign admins post updates with photo proof, donors are emailed
 and can follow them on the Donation Tracker page."""
-import io
+import re
 import secrets
 from html import escape
 
 from flask import (Blueprint, abort, flash, redirect, render_template, request,
                    send_from_directory, url_for)
-from PIL import Image, ImageOps, UnidentifiedImageError
 
 import config
 import db
 import mailer
+from images import NAME_RE, PhotoError, process_photo
 from auth import role_required
 from campaigns import get_campaign, can_edit
 
 bp = Blueprint("updates", __name__)
 ADMIN_ROLES = ("campaign_admin", "platform_admin")
-Image.MAX_IMAGE_PIXELS = 40_000_000
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
-MAX_SIDE = 1600
-NAME_RE = r"^[0-9a-f]{32}\.jpg$"
-
-
-class PhotoError(ValueError):
-    pass
-
-
-def process_photo(file_storage):
-    """Validate an uploaded picture and return clean JPEG bytes (no EXIF/GPS)."""
-    raw = file_storage.read(config.MAX_PHOTO_UPLOAD_BYTES + 1)
-    if len(raw) > config.MAX_PHOTO_UPLOAD_BYTES:
-        raise PhotoError(f"{file_storage.filename}: photo is larger than 8 MB.")
-    try:
-        img = Image.open(io.BytesIO(raw))
-        if img.format not in ALLOWED_FORMATS:
-            raise PhotoError(f"{file_storage.filename}: only JPG, PNG or WEBP photos are allowed.")
-        img = ImageOps.exif_transpose(img)
-        img.load()
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError):
-        raise PhotoError(f"{file_storage.filename or 'File'}: this is not a valid photo.")
-    img = img.convert("RGB")
-    img.thumbnail((MAX_SIDE, MAX_SIDE))
-    out = io.BytesIO()
-    img.save(out, "JPEG", quality=85, optimize=True)
-    return out.getvalue()
-
-
 def updates_for(campaign_id, since=None):
     """Updates of a campaign (newest first), each with its list of image file names."""
     sql = ("SELECT u.update_id, u.campaign_id, u.title, u.description, u.amount_used, u.created_at, "
@@ -64,7 +34,6 @@ def updates_for(campaign_id, since=None):
 
 @bp.route("/uploads/<name>")
 def photo(name):
-    import re
     if not re.match(NAME_RE, name):
         abort(404)
     return send_from_directory(config.UPLOAD_DIR, name, mimetype="image/jpeg", max_age=3600)
@@ -73,7 +42,7 @@ def photo(name):
 # ---------- admin: post an update ----------
 
 @bp.route("/manage/campaigns/<int:campaign_id>/updates/new", methods=["GET", "POST"])
-@role_required(*ADMIN_ROLES)
+@role_required("campaign_admin", message="Only the campaign admin can post updates for a campaign.")
 def create(user, campaign_id):
     campaign = get_campaign(campaign_id)
     if campaign is None:

@@ -48,6 +48,8 @@ class CampaignTests(unittest.TestCase):
     def cleanup(self):
         sql("DELETE FROM donations WHERE campaign_id IN "
             "(SELECT campaign_id FROM (SELECT campaign_id FROM campaigns WHERE title LIKE %s) x)", ("TEST %",))
+        sql("DELETE FROM tasks WHERE campaign_id IN "
+            "(SELECT campaign_id FROM (SELECT campaign_id FROM campaigns WHERE title LIKE %s) x)", ("TEST %",))
         sql("DELETE FROM campaigns WHERE title LIKE %s", ("TEST %",))
         sql("DELETE FROM users WHERE email = %s", (OTHER_ADMIN,))
 
@@ -65,7 +67,8 @@ class CampaignTests(unittest.TestCase):
     def post_campaign(self, path, **over):
         data = {"title": "TEST Clean Water", "category": "health", "goal_amount": "25000",
                 "description": "Dig wells and install filters for villages without safe drinking water.",
-                "status": "active"}
+                "status": "active", "location": "Govt School Ground, Vidyanagar", "city": "Shivamogga",
+                "contact_name": "Test Contact", "contact_phone": "9876543210", "registration_no": "KA/NGO/2020/1234"}
         data.update(over)
         data["csrf_token"] = self.token(path)
         return self.client.post(path, data=data)
@@ -73,6 +76,7 @@ class CampaignTests(unittest.TestCase):
     def make_campaign(self, **over):
         self.login("campaign.admin@example.com", "admin")
         self.post_campaign("/manage/campaigns/new", **over)
+        sql("UPDATE campaigns SET approval_status='approved' WHERE title LIKE %s", ("TEST %",))
         row = sql("SELECT campaign_id FROM campaigns WHERE title = %s", (over.get("title", "TEST Clean Water"),))
         return row[0]["campaign_id"]
 
@@ -84,6 +88,15 @@ class CampaignTests(unittest.TestCase):
         self.assertIn("Together We", page)
         self.assertIn("Our Ongoing Campaigns", page)
         self.assertIn("Education Support", page)
+
+    def test_home_shows_every_active_campaign_and_no_view_all_link(self):
+        for i in range(4):
+            self.make_campaign(title=f"TEST Home Many {i}")
+        page = self.client.get("/").get_data(as_text=True)
+        n = sql("SELECT COUNT(*) AS n FROM campaigns WHERE status='active' AND approval_status='approved'")[0]["n"]
+        self.assertGreater(n, 3)
+        self.assertEqual(page.count('class="camp-card"'), n)
+        self.assertNotIn("View All", page)
 
     def test_stats_are_live_counts(self):
         page = self.client.get("/").get_data(as_text=True)
@@ -112,6 +125,9 @@ class CampaignTests(unittest.TestCase):
         self.login("campaign.admin@example.com", "admin")
         r = self.post_campaign("/manage/campaigns/new")
         self.assertEqual(r.status_code, 302)
+        # a campaign admin's new campaign waits for approval and is not public yet
+        self.assertNotIn("TEST Clean Water", self.client.get("/campaigns").get_data(as_text=True))
+        sql("UPDATE campaigns SET approval_status='approved' WHERE title LIKE %s", ("TEST %",))
         self.assertIn("TEST Clean Water", self.client.get("/campaigns").get_data(as_text=True))
 
     def test_invalid_campaign_rejected(self):
@@ -138,13 +154,19 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(r.status_code, 302)
             self.assertIn("/login", r.headers["Location"])
 
-    def test_edit_own_campaign(self):
+    def test_edit_own_campaign_waits_for_platform_admin(self):
         cid = self.make_campaign()
         r = self.post_campaign(f"/manage/campaigns/{cid}/edit", title="TEST Clean Water Updated", goal_amount="30000")
         self.assertEqual(r.status_code, 302)
-        row = sql("SELECT title, goal_amount FROM campaigns WHERE campaign_id=%s", (cid,))[0]
-        self.assertEqual(row["title"], "TEST Clean Water Updated")
-        self.assertEqual(int(row["goal_amount"]), 30000)
+        row = sql("SELECT title, goal_amount, pending_edit FROM campaigns WHERE campaign_id=%s", (cid,))[0]
+        self.assertEqual(row["title"], "TEST Clean Water")                 # the live campaign is unchanged
+        self.assertEqual(int(row["goal_amount"]), 25000)
+        self.assertIn("TEST Clean Water Updated", row["pending_edit"])
+        self.login("platform.admin@example.com", "admin")
+        self.client.post(f"/admin/campaigns/{cid}/approve", data={"csrf_token": self.token("/admin/reviews?state=edits")})
+        row = sql("SELECT title, goal_amount, pending_edit FROM campaigns WHERE campaign_id=%s", (cid,))[0]
+        self.assertEqual((row["title"], int(row["goal_amount"]), row["pending_edit"]),
+                         ("TEST Clean Water Updated", 30000, None))
 
     def test_campaign_admin_cannot_edit_someone_elses(self):
         cid = self.make_campaign()
@@ -163,17 +185,27 @@ class CampaignTests(unittest.TestCase):
         self.login(OTHER_ADMIN, "admin")
         self.assertNotIn("TEST Clean Water", self.client.get("/manage/campaigns").get_data(as_text=True))
 
-    def test_platform_admin_can_edit_any(self):
+    def test_platform_admin_can_view_but_not_create_or_edit(self):
         cid = self.make_campaign()
         self.login("platform.admin@example.com", "admin")
         self.assertIn("TEST Clean Water", self.client.get("/manage/campaigns").get_data(as_text=True))
-        r = self.post_campaign(f"/manage/campaigns/{cid}/edit", title="TEST By Platform Admin")
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(sql("SELECT title FROM campaigns WHERE campaign_id=%s", (cid,))[0]["title"], "TEST By Platform Admin")
+        self.assertEqual(self.client.get(f"/manage/campaigns/{cid}/edit").status_code, 302)
+        self.assertEqual(self.client.get("/manage/campaigns/new").status_code, 302)
+        for path, title in ((f"/manage/campaigns/{cid}/edit", "TEST By Platform Admin"), ("/manage/campaigns/new", "TEST Platform New")):
+            self.client.post(path, data={"title": title, "category": "health", "goal_amount": "25000", "status": "active",
+                             "description": "Dig wells and install filters for villages without safe drinking water.",
+                             "location": "Govt School Ground, Vidyanagar", "city": "Shivamogga", "contact_name": "Test Contact",
+                             "contact_phone": "9876543210", "registration_no": "KA/NGO/2020/1234",
+                             "csrf_token": self.token("/manage/campaigns")})
+        self.assertEqual(sql("SELECT title FROM campaigns WHERE campaign_id=%s", (cid,))[0]["title"], "TEST Clean Water")
+        self.assertEqual(sql("SELECT COUNT(*) AS n FROM campaigns WHERE title='TEST Platform New'")[0]["n"], 0)
+        page = self.client.get("/manage/campaigns").get_data(as_text=True)
+        self.assertNotIn("New Campaign", page)
+        self.assertNotIn("Post update", page)
 
     def test_closed_campaign_hidden_from_list_but_details_open(self):
         cid = self.make_campaign()
-        self.post_campaign(f"/manage/campaigns/{cid}/edit", status="closed")
+        sql("UPDATE campaigns SET status='closed' WHERE campaign_id=%s", (cid,))
         public = create_app().test_client()
         self.assertNotIn("TEST Clean Water", public.get("/campaigns").get_data(as_text=True))
         self.assertNotIn("TEST Clean Water", public.get("/").get_data(as_text=True))

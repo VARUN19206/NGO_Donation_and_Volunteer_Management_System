@@ -7,15 +7,13 @@
 <header class="page-head">
   <div>
     <h1>{{ 'Edit Task' if editing else 'Create Task' }}</h1>
-    <p>{{ 'Change the task details or reassign it.' if editing else 'Describe the work and assign it to a volunteer.' }}</p>
+    <p>{{ 'Change the task details or reassign it.' if editing else 'Describe the work. Assign it to a volunteer, or leave it open so volunteers can choose it.' }}</p>
   </div>
 </header>
 
 <section class="card form-card">
   {% if not campaigns %}
     <div class="empty">You need a campaign first. <a href="{{ url_for('campaigns.create') }}">Create a campaign</a>.</div>
-  {% elif not volunteers %}
-    <div class="empty">There are no registered volunteers yet. Volunteers register from the Register page.</div>
   {% else %}
   <form method="post" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -34,12 +32,19 @@
         </select>
       </div>
       <div class="form-group">
-        <label for="assigned_to">Assign to volunteer</label>
-        <select class="control" id="assigned_to" name="assigned_to" required>
-          <option value="">Choose a volunteer</option>
+        <label for="assigned_to">Assign to volunteer <span class="muted">(optional)</span></label>
+        <select class="control" id="assigned_to" name="assigned_to" {{ 'disabled' if task and task.status == 'completed' }}>
+          <option value="">Leave open: volunteers choose this task</option>
           {% for v in volunteers %}<option value="{{ v.user_id }}" {{ 'selected' if form.get('assigned_to') == v.user_id|string }}>{{ v.full_name }} ({{ v.email }})</option>{% endfor %}
         </select>
+        <small class="hint">An assigned volunteer is emailed the details and must answer Interested or Not interested. An open task appears under Available Tasks for all volunteers.</small>
       </div>
+    </div>
+
+    <div class="form-group">
+      <label for="location">Place of the task</label>
+      <input class="control" id="location" name="location" type="text" maxlength="200" value="{{ form.get('location', '') }}" placeholder="e.g. Gandhi Bazaar, Shivamogga" required>
+      <small class="hint">Write the area and the city. Volunteers in the same city see this task first under Available Tasks.</small>
     </div>
 
     <div class="form-row">
@@ -47,12 +52,11 @@
         <label for="due_date">Due date (optional)</label>
         <input class="control" id="due_date" name="due_date" type="date" value="{{ form.get('due_date', '') }}" {% if not editing %}min="{{ today.isoformat() }}"{% endif %}>
       </div>
-      {% if editing %}
+      {% if editing and task %}
       <div class="form-group">
-        <label for="status">Status</label>
-        <select class="control" id="status" name="status">
-          {% for key, label in statuses.items() %}<option value="{{ key }}" {{ 'selected' if form.get('status') == key }}>{{ label }}</option>{% endfor %}
-        </select>
+        <label>Status</label>
+        <p class="static-field"><span class="badge tstatus-{{ task.status }}">{{ {'pending': 'To do', 'in_progress': 'In progress', 'completed': 'Completed'}[task.status] }}</span>
+          <small class="hint">The volunteer updates this: Interested, start, then complete with a photo.</small></p>
       </div>
       {% endif %}
     </div>

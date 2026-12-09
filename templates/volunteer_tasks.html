@@ -1,45 +1,94 @@
 {% extends "app_base.html" %}
 {% from "_macros.html" import icon %}
 
+{% macro details(t) %}
+<div class="task-full">
+  <h4>About the campaign</h4>
+  <p class="clamp">{{ t.campaign_description }}</p>
+  <ul class="task-details">
+    <li>{{ icon('heart', 14) }} <span><strong>{{ t.donor_count }}</strong> donor{{ '' if t.donor_count == 1 else 's' }} contributed &middot; {{ t.raised|inr }} raised of {{ t.goal_amount|inr }}</span></li>
+    <li>{{ icon('pin', 14) }} <span>Campaign place: {{ t.campaign_location or 'Not given' }}{% if t.campaign_city %}, {{ t.campaign_city }}{% endif %}</span></li>
+    <li>{{ icon('user', 14) }} <span>{{ t.contact_name or 'Contact not given' }}</span></li>
+    {% if t.contact_phone %}<li>{{ icon('phone', 14) }} <a href="tel:{{ t.contact_phone }}">{{ t.contact_phone }}</a></li>{% endif %}
+  </ul>
+</div>
+{% endmacro %}
+
+{% macro brief(t) %}
+<ul class="task-details">
+  <li>{{ icon('pin', 14) }} <span>{{ t.place or 'Place not given' }}
+    {% if t.near %}<span class="near-tag">Near you</span>{% elif user.city and t.place %}<span class="far-tag">Outside {{ user.city }}</span>{% endif %}</span></li>
+  <li>{{ icon('calendar', 14) }} <span>{% if t.due_date %}<span class="{{ 'overdue-text' if t.due_date < today and t.status != 'completed' }}">Due {{ t.due_date.strftime('%d %b %Y') }}{{ ' (overdue)' if t.due_date < today and t.status != 'completed' }}</span>{% else %}No due date{% endif %}</span></li>
+</ul>
+{% endmacro %}
+
 {% block title %}My Tasks | {{ brand_name }}{% endblock %}
 
 {% block content %}
 <header class="page-head">
   <div>
     <h1>My Tasks</h1>
-    <p>Tasks assigned to you by the campaign team. Update the status as you go.</p>
+    <p>Say Interested to see the full details, start the task, then finish it by uploading a photo to get your certificate.</p>
   </div>
 </header>
 
 {% if total == 0 %}
-  <div class="empty">No tasks have been assigned to you yet.</div>
+  <div class="empty">You have no tasks yet. <a href="{{ url_for('tasks.available') }}">Choose a task you are interested in</a>.</div>
 {% else %}
-<div class="task-board">
-  {% for key, label in statuses.items() %}
-  <section class="task-col" aria-label="{{ label }}">
-    <h2 class="task-col-head col-{{ key }}">{{ label }} <span>{{ groups[key]|length }}</span></h2>
-    {% for t in groups[key] %}
-    <article class="task-card">
+
+{% if groups.offered %}
+<section class="offer-box" aria-label="Waiting for your answer">
+  <h2 class="avail-heading">Waiting for your answer <span>{{ groups.offered|length }}</span></h2>
+  <p class="muted">A campaign admin gave you these tasks. Are you interested?</p>
+  <div class="avail-grid">
+    {% for t in groups.offered %}
+    <article class="task-card" id="task-{{ t.task_id }}">
       <h3>{{ t.title }}</h3>
       <a class="task-camp" href="{{ url_for('campaigns.detail', campaign_id=t.campaign_id) }}">{{ t.campaign_title }}</a>
       <p>{{ t.description }}</p>
-      <div class="task-meta">
-        {% if t.due_date %}
-          <span class="due {{ 'overdue' if t.due_date < today and t.status != 'completed' }}">{{ icon('calendar', 14) }}
-            Due {{ t.due_date.strftime('%d %b %Y') }}{{ ' (overdue)' if t.due_date < today and t.status != 'completed' }}</span>
-        {% else %}<span class="due">{{ icon('calendar', 14) }} No due date</span>{% endif %}
-      </div>
-      <form method="post" action="{{ url_for('tasks.set_status', task_id=t.task_id) }}" class="task-actions">
+      {{ brief(t) }}
+      <form method="post" class="task-actions">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        {% if t.status == 'pending' %}
-          <button class="btn btn-primary btn-sm" name="status" value="in_progress">Start task</button>
-        {% elif t.status == 'in_progress' %}
-          <button class="btn btn-green btn-sm" name="status" value="completed">Mark complete</button>
-          <button class="btn btn-secondary btn-sm" name="status" value="pending">Back to to-do</button>
-        {% else %}
-          <button class="btn btn-secondary btn-sm" name="status" value="in_progress">Reopen</button>
-        {% endif %}
+        <button class="btn btn-primary btn-sm" formaction="{{ url_for('tasks.interested', task_id=t.task_id) }}">Interested</button>
+        <button class="btn btn-secondary btn-sm" formaction="{{ url_for('tasks.release', task_id=t.task_id) }}" onclick="return confirm('Not interested? The task goes back to the open list.')">Not interested</button>
       </form>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="task-board">
+  {% for key in ['pending', 'in_progress', 'completed'] %}
+  <section class="task-col" aria-label="{{ statuses[key] }}">
+    <h2 class="task-col-head col-{{ key }}">{{ statuses[key] }} <span>{{ groups[key]|length }}</span></h2>
+    {% for t in groups[key] %}
+    <article class="task-card" id="task-{{ t.task_id }}">
+      <h3>{{ t.title }}</h3>
+      <a class="task-camp" href="{{ url_for('campaigns.detail', campaign_id=t.campaign_id) }}">{{ t.campaign_title }}</a>
+      <p>{{ t.description }}</p>
+      {{ brief(t) }}
+      {{ details(t) }}
+      {% if key == 'pending' %}
+      <form method="post" class="task-actions">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-primary btn-sm" formaction="{{ url_for('tasks.start', task_id=t.task_id) }}">Start task</button>
+        <button class="btn btn-secondary btn-sm" formaction="{{ url_for('tasks.release', task_id=t.task_id) }}" onclick="return confirm('Give this task back so other volunteers can choose it?')">Give back</button>
+      </form>
+      {% elif key == 'in_progress' %}
+      <form method="post" action="{{ url_for('tasks.complete', task_id=t.task_id) }}" enctype="multipart/form-data" class="proof-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="proof-{{ t.task_id }}"><strong>Completed the work?</strong> Upload a photo as proof.</label>
+        <input id="proof-{{ t.task_id }}" class="control" type="file" name="proof" accept="image/jpeg,image/png,image/webp" required>
+        <button class="btn btn-green btn-sm">Submit and complete</button>
+      </form>
+      {% else %}
+      <div class="done-box">
+        <a href="{{ url_for('tasks.proof', task_id=t.task_id) }}" target="_blank" rel="noopener"><img class="proof-thumb" src="{{ url_for('tasks.proof', task_id=t.task_id) }}" alt="Proof photo of the completed task"></a>
+        <p class="muted">Completed on {{ t.completed_at.strftime('%d %b %Y') }} &middot; Certificate {{ t.certificate_no }}</p>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('tasks.certificate', task_id=t.task_id) }}">{{ icon('receipt', 14) }} Download certificate (PDF)</a>
+      </div>
+      {% endif %}
     </article>
     {% else %}
       <div class="task-empty">Nothing here</div>

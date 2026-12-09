@@ -66,3 +66,8 @@ SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "").strip() or SMTP_USER or "no-reply@ngo.example"
 SMTP_TLS = os.getenv("SMTP_TLS", "true").strip().lower() in ("1", "true", "yes")
 BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:5000").rstrip("/")
+
+# ---- Forgot password (OTP by email) ----
+OTP_TTL_MINUTES = 10          # how long a code works
+OTP_MAX_ATTEMPTS = 5          # wrong tries before the code is cancelled
+OTP_RESEND_SECONDS = 60       # wait before asking for another code
